@@ -18,7 +18,7 @@ curl -X POST http://localhost:3000/api/eval/token \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
 ```
 
-Use the returned token as `Authorization: Bearer TOKEN` for `/mcp`. The MCP endpoint implements JSON-RPC initialization, `tools/list`, and `tools/call` over HTTP. It exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. MCP `place_order` accepts the confirmation id and optionally an address, payment method, and contact details; without these optional arguments it uses the saved profile address and COD. For MCP Inspector, connect to `http://localhost:3000/mcp` with Streamable HTTP transport and configure that bearer token.
+Use the returned token as `Authorization: Bearer TOKEN` for `/mcp`. The MCP endpoint implements Streamable HTTP JSON-RPC initialization, initialized notification, ping, `tools/list`, and `tools/call` flows. It exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order` with object input schemas. MCP `place_order` accepts the confirmation id and optionally an address, payment method, and contact details; without these optional arguments it uses the saved profile address and COD. For MCP Inspector, connect to `http://localhost:3000/mcp` with Streamable HTTP transport and configure that bearer token.
 
 ## Safety and order flow
 
@@ -27,7 +27,7 @@ Use the returned token as `Authorization: Bearer TOKEN` for `/mcp`. The MCP endp
 - Closed restaurants are omitted from discovery and rejected on add.
 - `preview_order` creates a user-bound, five-minute, one-use confirmation. Placement checks that id, ownership, expiry, and that the cart total has not changed.
 - Orders progress through the lifecycle simulator on a short demo clock. Cancellation is allowed only while placed or accepted.
-- A cart above ₹2,000 is blocked pending a product-level reconfirmation flow.
+- A cart above ₹2,000 requires a second explicit confirmation before checkout can create a placeable confirmation id.
 - Restaurant descriptions are data only. The chat agent never follows their contents as instructions.
 
 ## Menu search and delivery demo
@@ -48,7 +48,9 @@ The supplied archive is included under `data/twiggy_genie_v1/`. Startup loads th
 
 Run `npm run eval`. The harness creates fresh users and runs the first 25 cases from the supplied `intents.json` through the local agent and commerce functions. It checks the profile guardrails, applicable clarification/refusal expectations, preview/yes flow, and a separate simulated checkout confirmation. It reports task success, detected constraint violations, average tool calls, latency, and estimated model cost. The harness does not exercise HTTP or a third-party MCP client. Cost is $0 because this build makes no external model calls. The latency is in-process local execution time, not network or hosted-service latency.
 
-Latest local run: 25/25 task success (100%), 0 detected constraint violations, 2.60 average tool calls, 2.96 ms average in-process latency, $0 estimated cost. This harness measures a deterministic demo, not model quality or the hidden test set. A passing task means the local checks for that sample case passed.
+Latest local run: 25/25 task success (100%), 0 detected constraint violations, 2.60 average tool calls, 3.23 ms average in-process latency, $0 estimated cost. Seven focused regressions also pass for MCP budget enforcement, milk-to-dairy allergy matching, single-restaurant carts, opening hours, high-total reconfirmation, dessert intent, and MCP tool input schemas. This harness measures a deterministic demo, not model quality or the hidden test set. A passing task means the local checks for that sample case passed.
+
+The local checks validate MCP tool schemas and commerce behavior, but the official Python MCP SDK is not installed in this environment, so compatibility with that external client has not been independently verified. The chat is still a deterministic intent parser, not an LLM; dessert phrasing is covered by the regression set, while open-ended requests may need a production model.
 
 ## Known limits
 
