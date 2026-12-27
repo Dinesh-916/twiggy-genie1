@@ -10,7 +10,7 @@ Requires Node.js 20 or newer.
 npm start
 ```
 
-Open `http://localhost:3000`. The demo creates a profile for Bengaluru, vegetarian, peanuts excluded, ₹500 budget. `POST /api/eval/token` creates a fresh profile and returns the bearer token:
+Open `http://localhost:3000`. Sign up or log in on the page, with your city, diet, allergens and default budget. `POST /api/eval/token` creates a fresh profile and returns the bearer token:
 
 ```sh
 curl -X POST http://localhost:3000/api/eval/token \
@@ -42,7 +42,7 @@ ETA is the restaurant's Haversine distance to the user's coordinates (or city ce
 
 ## Dataset
 
-The supplied archive is included under `data/twiggy_genie_v1/`. Startup loads the official 120 restaurants and 3,000 dishes from JSON, preserving the published IDs. The descriptions containing prompt-injection text remain inert catalogue data. A generated fallback seed is present in `server.js` so the project can still start if those JSON files are unavailable.
+The supplied archive is included under `data/`. Startup loads the official 120 restaurants and 3,000 dishes from JSON, preserving the published IDs. The descriptions containing prompt-injection text remain inert catalogue data. A generated fallback seed is present in `server.js` so the project can still start if those JSON files are unavailable.
 
 ## Evaluations
 
@@ -54,4 +54,4 @@ The local checks validate MCP tool schemas and commerce behavior, but the offici
 
 ## Known limits
 
-This local reference build uses in-memory state and a deterministic intent parser. It is suitable for review and local MCP client connection, but is not a deployed production service: state is lost on restart, login uses a demo-grade password hash, there is no rate limiting, and the local latency/cost figures do not represent a hosted model. A production iteration should use a durable database, a reviewed auth implementation, geocoded delivery addresses, and a real tool-calling model.
+This local reference build uses in-memory state and a deterministic intent parser. It is suitable for review and local MCP client connection, but is not a deployed production service: state is lost on restart, there is no rate limiting, and the local latency/cost figures do not represent a hosted model. A production iteration should use a durable database, a reviewed auth implementation, geocoded delivery addresses, and a real tool-calling model.

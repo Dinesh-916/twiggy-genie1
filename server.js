@@ -35,7 +35,7 @@ try {
     dishes.splice(0,dishes.length,...ds.map(d=>({id:d.id,restaurantId:d.restaurant_id,name:d.name,veg:d.veg_type==='veg',egg:d.veg_type==='egg',jain:!!d.jain_friendly,spice:Number(d.spice_level),allergens:d.allergens||[],price:Number(d.price),prep:Number(d.prep_minutes),rating:Number(d.rating)})));
   }
 } catch {}
-function newUser(p={}){const id=crypto.randomUUID(),token=crypto.randomBytes(24).toString('hex'),budget=Number(p.budget);const u={id,name:p.name||'Genie Guest',email:p.email||`${id}@local`,phone:p.phone||'',passwordHash:p.password?crypto.createHash('sha256').update(p.password).digest('hex'):null,address:p.address||'Bengaluru, Karnataka',city:p.city||'Bengaluru',diet:p.diet||'veg',allergens:p.allergens||[],budget:Number.isFinite(budget)?budget:500};users.set(id,u);tokens.set(token,id);carts.set(id,[]);return {u,token};}
+function newUser(p={}){const id=crypto.randomUUID(),token=crypto.randomBytes(24).toString('hex'),budget=Number(p.budget);const u={id,name:p.name||'Genie Guest',email:p.email||`${id}@local`,phone:p.phone||'',passwordHash:p.password?hashPassword(p.password):null,address:p.address||'Bengaluru, Karnataka',city:p.city||'Bengaluru',diet:p.diet||'veg',allergens:p.allergens||[],budget:Number.isFinite(budget)?budget:500};users.set(id,u);tokens.set(token,id);carts.set(id,[]);return {u,token};}
 const demo=newUser({name:'Dinesh',diet:'veg',city:'Bengaluru',allergens:['peanuts'],budget:500});
 function user(req){const t=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');return users.get(tokens.get(t));}
 function fail(status,message){return {status,error:message};}
@@ -62,6 +62,21 @@ const toolDefs=[
  ['track_order','Track one of your orders',{order_id:'string'}],['cancel_order','Cancel an order before preparation',{order_id:'string'}]
 ].map(([name,description,fields])=>({name,description,inputSchema:{type:'object',properties:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,{type:v.replace('?','')} ])),required:Object.entries(fields).filter(([,v])=>!v.endsWith('?')).map(([k])=>k),additionalProperties:false}}));
 toolDefs.find(t=>t.name==='place_order').inputSchema.properties.payment_method.enum=['COD','UPI','CARD'];
+// Typed output schema for every MCP tool. MCP requires structuredContent to be an object, so lists go under "result".
+const str={type:'string'},num={type:'number'},bool={type:'boolean'},arr=items=>({type:'array',items}),obj=(properties,required=Object.keys(properties))=>({type:'object',properties,required});
+const line=obj({dish_id:str,name:str,restaurant_id:str,restaurant:str,quantity:num,unit_price:num});
+const basket=obj({items:arr(line),total:num});
+const order=obj({id:str,status:str,items:arr(line),total:num});
+const outputs={
+ search_restaurants:obj({result:arr(obj({id:str,name:str,city:str,cuisine:str,rating:num,eta:num,matching_dishes:num}))}),
+ get_menu:obj({result:arr(obj({id:str,restaurantId:str,name:str,price:num,veg:bool,spice:num,prep:num,allergens:arr(str),safe:bool}))}),
+ add_to_cart:basket,view_cart:basket,
+ preview_order:obj({confirmation_id:str,expires_in_seconds:num,preview:basket,requires_reconfirmation:bool,total:num,message:str},[]),
+ place_order:order,track_order:order,cancel_order:order};
+for(const t of toolDefs)t.outputSchema=outputs[t.name];
+function toolResult(r){const res={content:[{type:'text',text:JSON.stringify(r)}],isError:!!r?.error};if(!res.isError)res.structuredContent=Array.isArray(r)?{result:r}:r;return res;}
+function hashPassword(password,salt=crypto.randomBytes(16).toString('hex')){return `${salt}:${crypto.scryptSync(String(password),salt,32).toString('hex')}`;}
+function checkPassword(password,stored){if(!stored)return false;const expected=Buffer.from(hashPassword(password,stored.split(':')[0])),actual=Buffer.from(stored);return expected.length===actual.length&&crypto.timingSafeEqual(expected,actual);}
 function runTool(u,name,a){switch(name){case'search_restaurants':return search(u,a);case'get_menu':return menu(u,a);case'add_to_cart':return add(u,a);case'view_cart':return cart(u);case'preview_order':return preview(u,a);case'place_order':return place(u,{...a,paymentMethod:a.payment_method||a.paymentMethod});case'track_order':return track(u,a);case'cancel_order':return cancel(u,a);default:return fail(404,'Unknown tool');}}
 async function body(req){let s='';for await(const c of req)s+=c;try{return s?JSON.parse(s):{}}catch{return {}}}
 function send(res,status,data,type='application/json',extra={}){res.writeHead(status,{'content-type':type,'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type,mcp-protocol-version','access-control-allow-methods':'GET,POST,OPTIONS',...extra});res.end(data===undefined?'':type==='application/json'?JSON.stringify(data):data);}
@@ -79,8 +94,8 @@ async function handle(req,res){if(req.method==='OPTIONS')return send(res,204,{})
  if(p==='/api/health')return send(res,200,{ok:true,restaurants:restaurants.length,dishes:dishes.length});
  if(p==='/api/cities'&&req.method==='GET')return send(res,200,[...new Set(restaurants.map(r=>r.city))].sort());
  if(p==='/api/eval/token'&&req.method==='POST'){const b=await body(req),{token}=newUser(b);return send(res,201,{token});}
- if(p==='/api/auth/signup'&&req.method==='POST'){const b=await body(req);if(!b.email||!b.password)return send(res,400,fail(400,'Email and password required'));if([...users.values()].some(x=>x.email===b.email))return send(res,409,fail(409,'Email already registered'));const {u,token}=newUser(b);return send(res,201,{token,profile:u});}
- if(p==='/api/auth/login'&&req.method==='POST'){const b=await body(req),u=[...users.values()].find(x=>x.email===b.email&&x.passwordHash===crypto.createHash('sha256').update(b.password||'').digest('hex'));if(!u)return send(res,401,fail(401,'Invalid credentials'));const token=crypto.randomBytes(24).toString('hex');tokens.set(token,u.id);return send(res,200,{token,profile:u});}
+ if(p==='/api/auth/signup'&&req.method==='POST'){const b=await body(req);if(!b.email||!b.password)return send(res,400,fail(400,'Email and password required'));if(String(b.password).length<8)return send(res,400,fail(400,'Password needs at least 8 characters'));if([...users.values()].some(x=>x.email===b.email))return send(res,409,fail(409,'Email already registered'));const {u,token}=newUser(b);return send(res,201,{token,profile:{...u,passwordHash:undefined}});}
+ if(p==='/api/auth/login'&&req.method==='POST'){const b=await body(req),u=[...users.values()].find(x=>x.email===b.email&&checkPassword(b.password||'',x.passwordHash));if(!u)return send(res,401,fail(401,'Invalid credentials'));const token=crypto.randomBytes(24).toString('hex');tokens.set(token,u.id);return send(res,200,{token,profile:{...u,passwordHash:undefined}});}
  if(p==='/mcp'&&req.method==='POST'){
   const u=user(req);if(!u)return send(res,401,fail(401,'Bearer token required'));
   const b=await body(req),id=b.id,supported=['2024-11-05','2025-03-26','2025-06-18','2025-11-25'];
@@ -98,7 +113,7 @@ async function handle(req,res){if(req.method==='OPTIONS')return send(res,204,{})
   else if(b.method==='tools/list')result={tools:toolDefs};
   else if(b.method==='tools/call'){
    const a=b.params?.arguments||{},r=runTool(u,b.params?.name,a);
-   result={content:[{type:'text',text:JSON.stringify(r)}],structuredContent:r,isError:!!r?.error};
+   result=toolResult(r);
   } else return send(res,200,{jsonrpc:'2.0',id,error:{code:-32601,message:'Method not found'}},'application/json',{'MCP-Protocol-Version':protocolVersion});
   return send(res,200,{jsonrpc:'2.0',id,result},'application/json',{'MCP-Protocol-Version':protocolVersion});
  }
@@ -118,5 +133,5 @@ async function handle(req,res){if(req.method==='OPTIONS')return send(res,204,{})
  if(p.startsWith('/api/orders/')){const id=p.split('/').pop(),r=req.method==='DELETE'?cancel(u,{order_id:id}):track(u,{order_id:id});return send(res,r.error?r.status:200,r);}
  return send(res,404,fail(404,'Not found'));
 }
-if(require.main===module)http.createServer((req,res)=>handle(req,res).catch(e=>send(res,500,{error:'internal error'}))).listen(PORT,()=>console.log(`Twiggy Genie listening on http://localhost:${PORT} | demo bearer ${demo.token}`));
+if(require.main===module)http.createServer((req,res)=>handle(req,res).catch(e=>send(res,500,{error:'internal error'}))).listen(PORT,()=>console.log(`Twiggy Genie listening on http://localhost:${PORT}`));
 module.exports={newUser,agent,runTool,allowed,cart,add,preview,place,isRestaurantOpen,restaurants,dishes,toolDefs};
