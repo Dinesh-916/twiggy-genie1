@@ -8,7 +8,8 @@ Browser menu, cart, checkout ---------------------------------> /api/* -> server
 
 ## Guardrails in code
 Diet, allergens, budget, opening hours and one restaurant per cart are enforced by the functions both MCP and the
-web API call. Restaurant descriptions are never given to the model.
+web API call. Preview and placing re-check them. Profile input is validated and bad values are refused.
+Restaurant descriptions are stripped from search results, so they never reach the model.
 
 ## Why the confirmation id lives in code
 A prompt can be ignored or overridden. `place_order` needs a server-issued id that belongs to one user, expires in

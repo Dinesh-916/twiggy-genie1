@@ -48,5 +48,6 @@ LLM agent: not measured yet. Run `npm run eval` with the `LLM_*` variables and p
 
 - On a host without a persistent disk, the database resets on redeploy or restart.
 - Chat history is kept in memory.
-- No rate limiting. UPI and card are demo choices; no payment is taken.
+- Dishes can be added only from the city saved in your profile, even when browsing by live location.
+- Only failed logins are rate limited. UPI and card are demo choices; no payment is taken.
 - An outside MCP client's model could confirm an order without asking its user.

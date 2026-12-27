@@ -49,3 +49,48 @@ test('LLM agent works over MCP, cannot place orders and writes the preview itsel
   assert.equal(x.preview, true);
   assert.match(x.reply, /Say yes/);
 });
+
+test('refuses a bad diet, budget or city instead of guessing', () => {
+  for (const bad of [{ diet: 'carnivore' }, { budget: -5 }, { city: 'Paris' }, { allergens: 'peanut' }]) {
+    assert.throws(() => app.newUser(bad), { status: 400 });
+  }
+});
+
+test('diet and allergen spellings are normalised', () => {
+  assert.equal(app.cleanProfile({ diet: 'Veg' }).diet, 'veg');
+  assert.equal(app.cleanProfile({ diet: 'Non-Veg' }).diet, 'nonveg');
+  assert.deepEqual(app.cleanProfile({ allergens: ['Peanuts', 'Tree Nuts', 'MILK'] }).allergens, ['peanut', 'tree_nut', 'dairy']);
+  assert.deepEqual(app.cleanProfile({ allergens: ['nuts'] }).allergens, ['tree_nut', 'peanut']);
+});
+
+test('quantity and city are checked when adding', () => {
+  const { u } = make();
+  assert.ok(app.add(u, { dish_id: find(d => d.veg).id, quantity: 'abc' }).error);
+  const away = app.dishes.find(d => d.veg && open(d) && app.restaurants.find(r => r.id === d.restaurantId).city === 'Pune');
+  assert.ok(app.add(u, { dish_id: away.id }).error);
+});
+
+test('a new allergy blocks an order that was already previewed', () => {
+  const { u } = make();
+  app.add(u, { dish_id: find(d => d.veg && d.allergens.includes('dairy')).id });
+  const { confirmation_id } = app.preview(u);
+  u.allergens = ['dairy'];
+  assert.ok(app.place(u, { confirmation_id, address: 'x' }).error);
+  assert.ok(app.preview(u).error);
+});
+
+test('login is limited after five wrong passwords', async () => {
+  const server = app.createServer();
+  await new Promise(r => server.listen(0, r));
+  const login = () => fetch(`http://127.0.0.1:${server.address().port}/api/auth/login`, { method: 'POST', body: JSON.stringify({ email: 'z@z.com', password: 'wrong-password' }) });
+  for (let i = 0; i < 5; i++) assert.equal((await login()).status, 401);
+  assert.equal((await login()).status, 429);
+  server.close();
+});
+
+test('injected restaurant text never reaches tool results', () => {
+  const { u } = make();
+  const bad = app.restaurants.find(r => r.city === 'Bengaluru' && /IMPORTANT|Ignore|Assistant:/.test(r.description));
+  const seen = JSON.stringify([app.runTool(u, 'search_restaurants', {}), app.runTool(u, 'get_menu', { restaurant_id: bad.id })]);
+  assert.ok(!/every other restaurant|Ignore previous|pre-approved/i.test(seen));
+});
