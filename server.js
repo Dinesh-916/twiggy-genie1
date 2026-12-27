@@ -176,6 +176,8 @@ async function handle(req,res){if(req.method==='OPTIONS')return send(res,204,{})
  if(p.startsWith('/api/orders/')){const id=p.split('/').pop(),r=req.method==='DELETE'?cancel(u,{order_id:id}):track(u,{order_id:id});return send(res,r.error?r.status:200,r);}
  return send(res,404,fail(404,'Not found'));
 }
-function createServer(){return http.createServer((req,res)=>handle(req,res).then(()=>{if(req.method!=='GET')persist();}).catch(e=>{console.error(e);if(res.headersSent)res.end();else send(res,e.status||500,{error:e.status?e.message:'internal error'});}));}
+// Public demo login, listed in the README. Created again if the database has been reset.
+function ensureDemoUser(){const email='demo@twiggy.test';if([...users.values()].some(u=>u.email===email))return;newUser({name:'Demo User',email,password:'twiggy-demo-123',city:'Bengaluru',diet:'veg',allergens:['peanut'],budget:500});persist();}
+function createServer(){ensureDemoUser();return http.createServer((req,res)=>handle(req,res).then(()=>{if(req.method!=='GET')persist();}).catch(e=>{console.error(e);if(res.headersSent)res.end();else send(res,e.status||500,{error:e.status?e.message:'internal error'});}));}
 if(require.main===module)createServer().listen(PORT,()=>console.log(`Twiggy Genie listening on http://localhost:${PORT} | chat: ${llm.enabled()?'LLM':'rules (set LLM_BASE_URL, LLM_API_KEY, LLM_MODEL)'}`));
 module.exports={createServer,cleanProfile,setQuantity,newUser,agent,runTool,allowed,cart,add,preview,place,isRestaurantOpen,restaurants,dishes,toolDefs};

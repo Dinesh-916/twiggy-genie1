@@ -25,3 +25,24 @@ orders). Passwords use scrypt with a salt; only hashes of tokens are stored. Thi
 
 ## Streaming and tracking
 Chat streams each tool call as it runs, then the reply. Order status is pushed over server-sent events.
+
+## Data model
+
+Each table stores one JSON record per key.
+
+| Table | Key | Main fields |
+|---|---|---|
+| users | user id | email, password hash, address, city, diet, allergens, budget |
+| tokens | SHA-256 of token | user id |
+| carts | user id | dish id, name, restaurant id, quantity, unit price |
+| confirmations | confirmation id | user id, cart fingerprint, total, expiry, used |
+| orders | order id | user id, items, total, status, address, payment method |
+
+Restaurants and dishes are read from `data/*.json` at start.
+
+## Trade-offs
+
+- SQLite and one instance: simple to run, but data needs a persistent disk and it does not scale out.
+- JSON records instead of columns: quick to build, but the database cannot enforce relations.
+- Keyword-rule fallback: the site works without a model, with limited language understanding.
+- An outside MCP client can preview and place without asking its user; the server cannot see the person.

@@ -2,6 +2,34 @@
 
 Food ordering through a web app or any MCP client. Node.js with no npm dependencies, SQLite, plain HTML.
 
+## Test login
+
+Email `demo@twiggy.test`, password `twiggy-demo-123` (vegetarian, peanut allergy, Bengaluru, budget ₹500).
+This is a shared public demo account. You can also sign up.
+
+## Feature status
+
+| Item | Status |
+|---|---|
+| M1 Auth and profile | Done: sign up, log in, diet, allergens, address, budget |
+| M2 Commerce API | Done: search, menu, cart, order lifecycle, opening hours |
+| M3 MCP server | Done: tools with input and output schemas, per-user token. Tested with the official Python client, not with Claude Desktop |
+| M4 Genie agent | Partial: LLM agent needs the `LLM_*` variables and is not evaluated with a real model; keyword rules otherwise |
+| M5 Guardrails | Done in code, covered by tests |
+| M6 Evals | Partial: 25 intents run with keyword rules; no LLM results yet |
+| G1 Streaming | Partial: tool calls stream, reply text does not |
+| G2 Preference memory | Partial: `order_history` tool, LLM only |
+| G3 Live tracking | Done: server-sent events |
+| Voice | Present, not tested |
+| Group orders | Not built |
+
+## AI usage log
+
+- AI coding assistants were used throughout.
+- Claude (Anthropic) wrote or changed: MCP result schemas, the LLM agent, SQLite storage, streaming and tracking,
+  web sign-up and login, profile validation and order re-checks, cart removal and checkout cancel, tests, evals and these docs.
+- Claude also tested the code and reviewed it against the brief.
+
 ## Run
 
 Needs Node.js 22.13 or newer.
