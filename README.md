@@ -18,7 +18,7 @@ curl -X POST http://localhost:3000/api/eval/token \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
 ```
 
-Use the returned token as `Authorization: Bearer TOKEN` for `/mcp`. The MCP endpoint implements JSON-RPC initialization, `tools/list`, and `tools/call` over HTTP. It exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. For MCP Inspector, connect to `http://localhost:3000/mcp` with Streamable HTTP transport and configure that bearer token.
+Use the returned token as `Authorization: Bearer TOKEN` for `/mcp`. The MCP endpoint implements JSON-RPC initialization, `tools/list`, and `tools/call` over HTTP. It exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. MCP `place_order` accepts the confirmation id and optionally an address, payment method, and contact details; without these optional arguments it uses the saved profile address and COD. For MCP Inspector, connect to `http://localhost:3000/mcp` with Streamable HTTP transport and configure that bearer token.
 
 ## Safety and order flow
 
@@ -46,9 +46,9 @@ The supplied archive is included under `data/twiggy_genie_v1/`. Startup loads th
 
 ## Evaluations
 
-Run `npm run eval`. The harness creates fresh users and runs the first 25 cases from the supplied `intents.json` through the local agent and commerce functions. It checks the profile guardrails, applicable clarification/refusal expectations, preview/yes flow, and reports task success, detected constraint violations, average tool calls, latency, and estimated model cost. Cost is $0 because this build makes no external model calls. The latency is in-process local execution time, not network or hosted-service latency.
+Run `npm run eval`. The harness creates fresh users and runs the first 25 cases from the supplied `intents.json` through the local agent and commerce functions. It checks the profile guardrails, applicable clarification/refusal expectations, preview/yes flow, and a separate simulated checkout confirmation. It reports task success, detected constraint violations, average tool calls, latency, and estimated model cost. The harness does not exercise HTTP or a third-party MCP client. Cost is $0 because this build makes no external model calls. The latency is in-process local execution time, not network or hosted-service latency.
 
-Latest local run: 25/25 task success (100%), 0 detected constraint violations, 2.60 average tool calls, 4.48 ms average in-process latency, $0 estimated cost. This harness measures a deterministic demo, not model quality or the hidden test set. A passing task means the local checks for that sample case passed.
+Latest local run: 25/25 task success (100%), 0 detected constraint violations, 2.60 average tool calls, 2.96 ms average in-process latency, $0 estimated cost. This harness measures a deterministic demo, not model quality or the hidden test set. A passing task means the local checks for that sample case passed.
 
 ## Known limits
 
