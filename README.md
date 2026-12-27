@@ -32,7 +32,7 @@ Use the returned token as `Authorization: Bearer TOKEN` for `/mcp`. The MCP endp
 
 ## Menu search and delivery demo
 
-The web interface has an editable food profile (name, diet, city, avoid list, and optional minimum/maximum budget), a six-city selector matching the supplied dataset, dish and restaurant search, and browser-geolocation search within 15 km when the user chooses it. Results show prices and ETA. The cart has a review step and requires a name plus email or phone before the user confirms placement. Orders show status, demo partner details, and a simulated route/location after pickup. Call and message controls explain that no phone or courier provider is connected.
+The web interface has an editable food profile (name, diet, city, avoid list, and optional minimum/maximum budget), a six-city selector matching the supplied dataset, dish and restaurant search, plus browser-geolocation search within 15 km when the user chooses it. An interactive Leaflet map shows restaurant markers, distance, ETA, and available safe dishes; the latest order overlays pickup, destination, item, courier, and a simulated route. Results show prices and ETA. Map tiles use OpenStreetMap with visible attribution; production traffic should follow the provider’s usage policy. The cart has a review step and requires a name plus email or phone before the user confirms placement. Orders show status, demo partner details, and a simulated route/location after pickup. Call and message controls explain that no phone or courier provider is connected.
 
 ## API highlights
 
