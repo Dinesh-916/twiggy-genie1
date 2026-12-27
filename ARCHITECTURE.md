@@ -6,7 +6,7 @@ Browser chat ── POST /api/chat ─┐
 MCP client ── JSON-RPC /mcp ────┘
 ```
 
-`server.js` owns authentication, catalogue loading, domain rules, API routing, MCP schemas, and the status simulator. It loads the supplied JSON records from `data/twiggy_genie_v1/`. Both the browser agent and MCP tool calls reach the same domain functions (`search`, `menu`, `add`, `cart`, `preview`, `place`, `track`, `cancel`). The static interface in `index.html` renders the chat, tool trace, profile, and cart.
+`server.js` owns authentication, catalogue loading, domain rules, API routing, MCP schemas, and the status simulator. It loads the supplied JSON records from `data/`. Both the browser agent and MCP tool calls reach the same domain functions (`search`, `menu`, `add`, `cart`, `preview`, `place`, `track`, `cancel`). The static interface in `index.html` renders the chat, tool trace, profile, and cart.
 
 ## Trust boundaries
 
