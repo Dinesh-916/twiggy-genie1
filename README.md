@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-A small food ordering app with a commerce API, authenticated MCP tools, and a browser chat agent. The chat uses deterministic local rules and needs no API key. The official Twiggy dataset is included in data/twiggy_genie_v1/.
+A small food ordering app with a commerce API, authenticated MCP tools, and a browser chat agent. The chat uses deterministic local rules and needs no API key. The official Twiggy dataset is included in data/.
 
 ## Run locally
 
