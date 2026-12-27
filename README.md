@@ -32,13 +32,13 @@ Use the returned token as `Authorization: Bearer TOKEN` for `/mcp`. The MCP endp
 
 ## Menu search and delivery demo
 
-The web interface has an editable food profile (name, diet, city, avoid list, and optional minimum/maximum budget), a six-city selector matching the supplied dataset, dish and restaurant search, plus browser-geolocation search within 15 km when the user chooses it. An interactive Leaflet map shows restaurant markers, distance, ETA, and available safe dishes; the latest order overlays pickup, destination, item, courier, and a simulated route. Results show prices and ETA. Map tiles use OpenStreetMap with visible attribution; production traffic should follow the provider’s usage policy. The cart has a review step and requires a name plus email or phone before the user confirms placement. Orders show status, demo partner details, and a simulated route/location after pickup. Call and message controls explain that no phone or courier provider is connected.
+The web interface has an editable food profile (name, diet, city, avoid list, and optional minimum/maximum budget), a six-city selector matching the supplied dataset, dish and restaurant search, plus browser-geolocation search within 15 km when the user chooses it. An interactive Leaflet map shows restaurant markers, distance, ETA, and available safe dishes; the latest order overlays pickup, destination, item, courier, and a simulated route. Results show prices and ETA. Map tiles use OpenStreetMap with visible attribution; production traffic should follow the provider’s usage policy. Checkout requires a name, email or phone, and a delivery address; the customer can reuse the last address, enter a new one, or fill it from browser location. Orders show status, demo partner details, and a simulated route/location after pickup. Call and message controls explain that no phone or courier provider is connected.
 
 ## API highlights
 
 `POST /api/auth/signup`, `POST /api/auth/login`, `GET|PATCH /api/profile`, `GET /api/cities`, `GET /api/items?q=&min_price=&max_price=&max_eta=&lat=&lng=&radius_km=&limit=&offset=`, `GET /api/search`, `GET /api/menu`, `GET|POST /api/cart`, `POST /api/preview`, `POST|GET /api/orders`, `GET|DELETE /api/orders/:id`, and `POST /api/chat`. Authenticated API calls use the bearer token.
 
-ETA is the restaurant's Haversine distance to the user's coordinates (or city center fallback), converted to travel time, plus the fastest matching prep time. Search supports city, cuisine, veg-only, price, minimum rating, and maximum ETA. Demo state is held in memory and resets when the server restarts. Checkout contact details are collected for the order but do not create a durable account or send an OTP.
+ETA is the restaurant's Haversine distance to the user's coordinates (or city center fallback), converted to travel time, plus the fastest matching prep time. Search supports city, cuisine, veg-only, price, minimum rating, and maximum ETA. Demo state is held in memory and resets when the server restarts. Checkout contact details and delivery address are collected for the order but do not create a durable account or send an OTP.
 
 ## Dataset
 
