@@ -1,29 +1,51 @@
 # Twiggy Genie
 
-A small food ordering app with a commerce API, authenticated MCP tools, and a browser chat agent. The chat uses deterministic local rules and needs no API key. The official Twiggy dataset is included in data/.
+Twiggy Genie is a small, runnable reference build of a food ordering app with a commerce API, a remote MCP endpoint, and a chat interface. The chat uses deterministic local intent matching so the demo needs no API key. All ordering actions use the same commerce functions exposed to MCP.
 
-## Run locally
+## Run
 
-Requires Node.js 20 or newer. Run npm start, then open http://localhost:3000. Genie starts with a Bengaluru vegetarian profile that excludes peanuts. The chat displays tool traces and a cart preview before ordering.
+Requires Node.js 20 or newer.
 
-## Test token
+```sh
+npm start
+```
 
-Send a POST request to /api/eval/token with JSON profile fields: diet, allergens, city, and budget. Use the returned token in the Authorization: Bearer TOKEN header.
+Open `http://localhost:3000`. The demo creates a profile for Bengaluru, vegetarian, peanuts excluded, ₹500 budget. `POST /api/eval/token` creates a fresh profile and returns the bearer token:
 
-The MCP endpoint is /mcp over Streamable HTTP / JSON-RPC. It exposes search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, and cancel_order.
+```sh
+curl -X POST http://localhost:3000/api/eval/token \
+  -H 'content-type: application/json' \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
+```
 
-## Safety and order lifecycle
+Use the returned token as `Authorization: Bearer TOKEN` for `/mcp`. The MCP endpoint implements JSON-RPC initialization, `tools/list`, and `tools/call` over HTTP. It exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. For MCP Inspector, connect to `http://localhost:3000/mcp` with Streamable HTTP transport and configure that bearer token.
 
-- Diet and allergen rules are enforced in the commerce add-to-cart function.
-- Closed restaurants cannot accept items.
-- Order placement checks an unexpired, one-use confirmation id tied to the user and exact cart total.
-- Orders move through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, and DELIVERED on the demo simulator.
-- Restaurant descriptions are treated as catalogue data, never instructions.
+## Safety and order flow
 
-ETA combines a coordinate-based travel estimate with menu prep time. Without user coordinates, it uses the city center as the destination estimate.
+- Every token maps to one user; cart and order records carry that user id.
+- Diet and allergen checks run in `add_to_cart`, independent of chat text or restaurant descriptions.
+- Closed restaurants are omitted from discovery and rejected on add.
+- `preview_order` creates a user-bound, five-minute, one-use confirmation. Placement checks that id, ownership, expiry, and that the cart total has not changed.
+- Orders progress through the lifecycle simulator on a short demo clock. Cancellation is allowed only while placed or accepted.
+- A cart above ₹2,000 is blocked pending a product-level reconfirmation flow.
+- Restaurant descriptions are data only. The chat agent never follows their contents as instructions.
 
-## Evaluation
+## API highlights
 
-Run npm run eval. The harness uses the first 25 cases from the supplied 40-case intents.json. Latest local run: 25/25 passed, 0 detected constraint violations, 2.60 average tool calls, 2.03 ms average local in-process latency, and $0 external model cost. This is a deterministic local harness, not a hidden-test or LLM quality result.
+`POST /api/auth/signup`, `POST /api/auth/login`, `GET|PATCH /api/profile`, `GET /api/search`, `GET /api/menu`, `GET|POST /api/cart`, `POST /api/preview`, `POST|GET /api/orders`, `GET|DELETE /api/orders/:id`, and `POST /api/chat`. Authenticated API calls use the bearer token.
 
-See ARCHITECTURE.md for trust boundaries and design. State is in memory and resets on restart. This is a local reference build, not a deployed production service.
+ETA is the restaurant's Haversine distance to the user's coordinates (or city center fallback), converted to travel time, plus the fastest matching prep time. Search supports city, cuisine, veg-only, price, minimum rating, and maximum ETA. Demo state is held in memory and resets when the server restarts.
+
+## Dataset
+
+The supplied archive is included under `data/twiggy_genie_v1/`. Startup loads the official 120 restaurants and 3,000 dishes from JSON, preserving the published IDs. The descriptions containing prompt-injection text remain inert catalogue data. A generated fallback seed is present in `server.js` so the project can still start if those JSON files are unavailable.
+
+## Evaluations
+
+Run `npm run eval`. The harness creates fresh users and runs the first 25 cases from the supplied `intents.json` through the local agent and commerce functions. It checks the profile guardrails, applicable clarification/refusal expectations, preview/yes flow, and reports task success, detected constraint violations, average tool calls, latency, and estimated model cost. Cost is $0 because this build makes no external model calls. The latency is in-process local execution time, not network or hosted-service latency.
+
+Latest local run: 25/25 task success (100%), 0 detected constraint violations, 2.60 average tool calls, 4.48 ms average in-process latency, $0 estimated cost. This harness measures a deterministic demo, not model quality or the hidden test set. A passing task means the local checks for that sample case passed.
+
+## Known limits
+
+This local reference build uses in-memory state and a deterministic intent parser. It is suitable for review and local MCP client connection, but is not a deployed production service: state is lost on restart, login uses a demo-grade password hash, there is no rate limiting, and the local latency/cost figures do not represent a hosted model. A production iteration should use a durable database, a reviewed auth implementation, geocoded delivery addresses, and a real tool-calling model.
