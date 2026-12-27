@@ -3,6 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "description": "Twiggy Genie commerce API, MCP server, and chat demo",
-  "scripts": { "start": "node server.js", "eval": "node evals/run.js" },
-  "engines": { "node": ">=20" }
+  "scripts": {
+    "start": "node server.js",
+    "eval": "node evals/run.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
 }

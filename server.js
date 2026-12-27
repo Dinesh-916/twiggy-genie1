@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PORT = Number(process.env.PORT || 3000), now = () => Date.now();
+const llm = require('./llm.js'), store = require('./store.js');
 const users = new Map(), tokens = new Map(), carts = new Map(), orders = new Map(), confirmations = new Map();
 const cities = ['Bengaluru','Hyderabad','Mumbai','Delhi','Chennai','Pune'];
 const cityCenters={Bengaluru:[12.9716,77.5946],Hyderabad:[17.385,78.4867],Mumbai:[19.076,72.8777],Delhi:[28.6139,77.209],Chennai:[13.0827,80.2707],Pune:[18.5204,73.8567]};
@@ -35,9 +36,10 @@ try {
     dishes.splice(0,dishes.length,...ds.map(d=>({id:d.id,restaurantId:d.restaurant_id,name:d.name,veg:d.veg_type==='veg',egg:d.veg_type==='egg',jain:!!d.jain_friendly,spice:Number(d.spice_level),allergens:d.allergens||[],price:Number(d.price),prep:Number(d.prep_minutes),rating:Number(d.rating)})));
   }
 } catch {}
-function newUser(p={}){const id=crypto.randomUUID(),token=crypto.randomBytes(24).toString('hex'),budget=Number(p.budget);const u={id,name:p.name||'Genie Guest',email:p.email||`${id}@local`,phone:p.phone||'',passwordHash:p.password?hashPassword(p.password):null,address:p.address||'Bengaluru, Karnataka',city:p.city||'Bengaluru',diet:p.diet||'veg',allergens:p.allergens||[],budget:Number.isFinite(budget)?budget:500};users.set(id,u);tokens.set(token,id);carts.set(id,[]);return {u,token};}
-const demo=newUser({name:'Dinesh',diet:'veg',city:'Bengaluru',allergens:['peanuts'],budget:500});
-function user(req){const t=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');return users.get(tokens.get(t));}
+function newUser(p={}){const id=crypto.randomUUID(),token=crypto.randomBytes(24).toString('hex'),budget=Number(p.budget);const u={id,name:p.name||'Genie Guest',email:p.email||`${id}@local`,phone:p.phone||'',passwordHash:p.password?hashPassword(p.password):null,address:p.address||'Bengaluru, Karnataka',city:p.city||'Bengaluru',diet:p.diet||'veg',allergens:p.allergens||[],budget:Number.isFinite(budget)?budget:500};users.set(id,u);tokens.set(hashToken(token),id);carts.set(id,[]);return {u,token};}
+const hashToken=t=>crypto.createHash('sha256').update(String(t)).digest('hex');
+const maps={users,tokens,carts,confirmations,orders};store.load(maps);const persist=()=>store.save(maps);
+function user(req){const t=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');return users.get(tokens.get(hashToken(t)));}
 function fail(status,message){return {status,error:message};}
 function canonicalAllergen(value){const key=String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'');const aliases={milk:'dairy',lactose:'dairy',peanut:'peanut',peanuts:'peanut',treenut:'tree_nut',treenuts:'tree_nut',soya:'soy'};return aliases[key]||key;}
 function allowed(u,d){if(!u||!d)return false;if(u.diet==='veg'&&!d.veg)return false;if(u.diet==='vegan'&&(!d.veg||(d.allergens||[]).some(a=>['dairy','egg','honey'].includes(canonicalAllergen(a)))))return false;if(u.diet==='jain'&&!d.jain)return false;if(u.diet==='eggetarian'&&!d.veg&&!d.egg)return false;const avoided=new Set((u.allergens||[]).map(canonicalAllergen));return !(d.allergens||[]).some(a=>avoided.has(canonicalAllergen(a)));}
@@ -52,11 +54,12 @@ function preview(u,a={}){const c=cart(u);if(!c.items.length)return fail(400,'Car
 function place(u,a={}){const c=confirmations.get(a.confirmation_id);if(!c||c.used||c.userId!==u.id||c.expires<now())return fail(403,'A valid, unexpired preview confirmation is required');if(c.total!==cart(u).total)return fail(409,'Cart changed after preview; preview again');if(c.total>2000&&!c.highTotalConfirmed)return fail(403,'A second confirmation is required for orders over ₹2,000');if(c.total>u.budget)return fail(402,'Cart exceeds your saved budget of ₹'+u.budget);const address=String(a.address||u.address||'').trim();if(!address)return fail(400,'Add a delivery address before placing your order');const paymentMethod=String(a.paymentMethod||a.payment_method||'COD').toUpperCase();if(!['COD','UPI','CARD'].includes(paymentMethod))return fail(400,'Choose COD, UPI, or card before placing your order');c.used=true;const id='T'+crypto.randomBytes(5).toString('hex').toUpperCase(), items=cart(u).items.map(x=>({...x})), restaurant=restaurants.find(r=>r.id===items[0]?.restaurant_id), order={id,userId:u.id,status:'PLACED',items,total:c.total,created:now(),history:['PLACED'],restaurantId:restaurant?.id,driver:{name:'Aarav (Demo Partner)',phone:'+91 00000 00000',vehicle:'Scooter',simulated:true},customer:{name:a.name||u.name,email:a.email||'',phone:a.phone||'',address,paymentMethod,paymentStatus:paymentMethod==='COD'?'COD_SELECTED':'DEMO_PAYMENT_NOT_PROCESSED'}};u.address=address;if(Number.isFinite(Number(a.lat))&&Number.isFinite(Number(a.lng))){u.lat=Number(a.lat);u.lng=Number(a.lng)}orders.set(id,order);carts.set(u.id,[]);return order;}
 function track(u,a={}){const o=orders.get(a.order_id);if(!o||o.userId!==u.id)return fail(404,'Order not found');const r=restaurants.find(x=>x.id===o.restaurantId),start=Number.isFinite(r?.lat)&&Number.isFinite(r?.lng)?[r.lat,r.lng]:(cityCenters[r?.city||u.city]||cityCenters.Bengaluru),end=Number.isFinite(u.lat)&&Number.isFinite(u.lng)?[u.lat,u.lng]:(cityCenters[u.city]||start),elapsed=now()-o.created,outAt=o.created+36000,pickupProgress=o.status==='ACCEPTED'?Math.min(100,Math.max(0,Math.floor((elapsed-12000)/12000*100))):o.status==='PREPARING'?100:0,progress=o.status==='DELIVERED'?100:o.status==='OUT_FOR_DELIVERY'?Math.min(95,Math.max(5,Math.floor((now()-outAt)/12000*100))):o.status==='ACCEPTED'?pickupProgress:0,from=o.status==='ACCEPTED'?end:start,to=o.status==='ACCEPTED'?start:end,routeProgress=o.status==='ACCEPTED'?pickupProgress:o.status==='OUT_FOR_DELIVERY'||o.status==='DELIVERED'?progress:0,location={lat:+(from[0]+(to[0]-from[0])*routeProgress/100).toFixed(5),lng:+(from[1]+(to[1]-from[1])*routeProgress/100).toFixed(5)},stages={PLACED:'Order placed · waiting for restaurant acceptance',ACCEPTED:'Courier on the way to the restaurant pickup point',PREPARING:'Courier at the pickup point · waiting for your order',OUT_FOR_DELIVERY:'Picked up your order · I’m on the way to your address',DELIVERED:'Arrived at your delivery location',CANCELLED:'Order cancelled'};return {...o,restaurantName:r?.name||o.items[0]?.restaurant||'Restaurant',delivery:{simulated:true,progress,routeProgress,location,restaurantLocation:{lat:start[0],lng:start[1]},customerLocation:{lat:end[0],lng:end[1]},stage:stages[o.status]||o.status,estimatedArrival:new Date(o.created+48000).toISOString()}};}
 function cancel(u,a={}){const o=orders.get(a.order_id);if(!o||o.userId!==u.id)return fail(404,'Order not found');if(!['PLACED','ACCEPTED'].includes(o.status))return fail(409,'Order can no longer be cancelled');o.status='CANCELLED';o.history.push('CANCELLED');return o;}
-function tick(){for(const o of orders.values()){const stages=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];if(o.status==='CANCELLED')continue;const idx=stages.indexOf(o.status);if(idx<4&&now()-o.created>(idx+1)*12000){o.status=stages[idx+1];o.history.push(o.status);}}}setInterval(tick,4000).unref();
+function tick(){for(const o of orders.values()){const stages=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];if(o.status==='CANCELLED')continue;const idx=stages.indexOf(o.status);if(idx<4&&now()-o.created>(idx+1)*12000){o.status=stages[idx+1];o.history.push(o.status);}}}setInterval(()=>{tick();persist();},4000).unref();
 const toolDefs=[
  ['search_restaurants','Search open restaurants with cuisine, diet, price, rating, ETA and city filters',{city:'string?',cuisine:'string?',veg_only:'boolean?',max_price:'number?',min_rating:'number?',max_eta:'number?'}],
  ['get_menu','Get menu items; unsafe items are marked and cannot be added',{restaurant_id:'string',veg_only:'boolean?',max_price:'number?'}],
  ['add_to_cart','Add a safe dish to the authenticated user cart',{dish_id:'string',quantity:'number?'}],
+ ['set_quantity','Set a cart dish to an exact quantity; 0 removes it',{dish_id:'string',quantity:'number'}],['order_history','Recent orders, for requests like my usual',{}],
  ['view_cart','View this user cart and total',{}],['preview_order','Create an order confirmation. For totals above ₹2,000, call again with confirm_over_2000=true only after the user confirms the higher total.',{confirm_over_2000:'boolean?'}],
  ['place_order','Place only the exact cart that was previewed; uses the saved address and COD unless optional checkout details are provided',{confirmation_id:'string',address:'string?',payment_method:'string?',name:'string?',email:'string?',phone:'string?'}],
  ['track_order','Track one of your orders',{order_id:'string'}],['cancel_order','Cancel an order before preparation',{order_id:'string'}]
@@ -72,12 +75,15 @@ const outputs={
  get_menu:obj({result:arr(obj({id:str,restaurantId:str,name:str,price:num,veg:bool,spice:num,prep:num,allergens:arr(str),safe:bool}))}),
  add_to_cart:basket,view_cart:basket,
  preview_order:obj({confirmation_id:str,expires_in_seconds:num,preview:basket,requires_reconfirmation:bool,total:num,message:str},[]),
+ set_quantity:basket,order_history:obj({result:arr(order)}),
  place_order:order,track_order:order,cancel_order:order};
 for(const t of toolDefs)t.outputSchema=outputs[t.name];
 function toolResult(r){const res={content:[{type:'text',text:JSON.stringify(r)}],isError:!!r?.error};if(!res.isError)res.structuredContent=Array.isArray(r)?{result:r}:r;return res;}
 function hashPassword(password,salt=crypto.randomBytes(16).toString('hex')){return `${salt}:${crypto.scryptSync(String(password),salt,32).toString('hex')}`;}
 function checkPassword(password,stored){if(!stored)return false;const expected=Buffer.from(hashPassword(password,stored.split(':')[0])),actual=Buffer.from(stored);return expected.length===actual.length&&crypto.timingSafeEqual(expected,actual);}
-function runTool(u,name,a){switch(name){case'search_restaurants':return search(u,a);case'get_menu':return menu(u,a);case'add_to_cart':return add(u,a);case'view_cart':return cart(u);case'preview_order':return preview(u,a);case'place_order':return place(u,{...a,paymentMethod:a.payment_method||a.paymentMethod});case'track_order':return track(u,a);case'cancel_order':return cancel(u,a);default:return fail(404,'Unknown tool');}}
+function setQuantity(u,a={}){const before=carts.get(u.id)||[],rest=before.filter(x=>x.dish_id!==a.dish_id),quantity=Number(a.quantity);if(!Number.isInteger(quantity)||quantity<0||quantity>20)return fail(400,'Quantity must be a whole number from 0 to 20');carts.set(u.id,rest);if(quantity===0)return cart(u);const r=add(u,{dish_id:a.dish_id,quantity});if(r.error){carts.set(u.id,before);return r;}return cart(u);}
+function history(u){return [...orders.values()].filter(o=>o.userId===u.id&&o.status!=='CANCELLED').sort((a,b)=>b.created-a.created).slice(0,5);}
+function runTool(u,name,a){switch(name){case'set_quantity':return setQuantity(u,a);case'order_history':return history(u);case'search_restaurants':return search(u,a);case'get_menu':return menu(u,a);case'add_to_cart':return add(u,a);case'view_cart':return cart(u);case'preview_order':return preview(u,a);case'place_order':return place(u,{...a,paymentMethod:a.payment_method||a.paymentMethod});case'track_order':return track(u,a);case'cancel_order':return cancel(u,a);default:return fail(404,'Unknown tool');}}
 async function body(req){let s='';for await(const c of req)s+=c;try{return s?JSON.parse(s):{}}catch{return {}}}
 function send(res,status,data,type='application/json',extra={}){res.writeHead(status,{'content-type':type,'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type,mcp-protocol-version','access-control-allow-methods':'GET,POST,OPTIONS',...extra});res.end(data===undefined?'':type==='application/json'?JSON.stringify(data):data);}
 const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
@@ -95,7 +101,7 @@ async function handle(req,res){if(req.method==='OPTIONS')return send(res,204,{})
  if(p==='/api/cities'&&req.method==='GET')return send(res,200,[...new Set(restaurants.map(r=>r.city))].sort());
  if(p==='/api/eval/token'&&req.method==='POST'){const b=await body(req),{token}=newUser(b);return send(res,201,{token});}
  if(p==='/api/auth/signup'&&req.method==='POST'){const b=await body(req);if(!b.email||!b.password)return send(res,400,fail(400,'Email and password required'));if(String(b.password).length<8)return send(res,400,fail(400,'Password needs at least 8 characters'));if([...users.values()].some(x=>x.email===b.email))return send(res,409,fail(409,'Email already registered'));const {u,token}=newUser(b);return send(res,201,{token,profile:{...u,passwordHash:undefined}});}
- if(p==='/api/auth/login'&&req.method==='POST'){const b=await body(req),u=[...users.values()].find(x=>x.email===b.email&&checkPassword(b.password||'',x.passwordHash));if(!u)return send(res,401,fail(401,'Invalid credentials'));const token=crypto.randomBytes(24).toString('hex');tokens.set(token,u.id);return send(res,200,{token,profile:{...u,passwordHash:undefined}});}
+ if(p==='/api/auth/login'&&req.method==='POST'){const b=await body(req),u=[...users.values()].find(x=>x.email===b.email&&checkPassword(b.password||'',x.passwordHash));if(!u)return send(res,401,fail(401,'Invalid credentials'));const token=crypto.randomBytes(24).toString('hex');tokens.set(hashToken(token),u.id);return send(res,200,{token,profile:{...u,passwordHash:undefined}});}
  if(p==='/mcp'&&req.method==='POST'){
   const u=user(req);if(!u)return send(res,401,fail(401,'Bearer token required'));
   const b=await body(req),id=b.id,supported=['2024-11-05','2025-03-26','2025-06-18','2025-11-25'];
@@ -129,9 +135,31 @@ async function handle(req,res){if(req.method==='OPTIONS')return send(res,204,{})
  if(p==='/api/preview'&&req.method==='POST'){const r=preview(u,await body(req));if(!r.error){globalThis.lastPreview??={};globalThis.lastPreview[u.id]=r.confirmation_id;}return send(res,r.error?r.status:200,r);}
  if(p==='/api/orders'&&req.method==='POST'){const b=await body(req);if(!String(b.name||'').trim()||(!String(b.email||'').includes('@')&&!/^\+?[0-9 ()-]{7,}$/.test(String(b.phone||''))))return send(res,400,fail(400,'Enter your name and a valid email address or phone number to continue'));if(!String(b.address||'').trim())return send(res,400,fail(400,'Add a delivery address before placing your order'));if(!['COD','UPI','CARD'].includes(String(b.paymentMethod||'').toUpperCase()))return send(res,400,fail(400,'Choose COD, UPI, or card before placing your order'));const r=place(u,b);return send(res,r.error?r.status:201,r);}
  if(p==='/api/orders'&&req.method==='GET')return send(res,200,[...orders.values()].filter(o=>o.userId===u.id).map(o=>track(u,{order_id:o.id}))); 
- if(p==='/api/chat'&&req.method==='POST'){const b=await body(req);return send(res,200,agent(u,String(b.message||'')));}
+ if(p==='/api/chat'&&req.method==='POST'){
+  const b=await body(req),text=String(b.message||'').slice(0,1000),stream=String(req.headers.accept||'').includes('text/event-stream');
+  if(stream)res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
+  const emit=e=>{if(stream)res.write(`data: ${JSON.stringify(e)}\n\n`);};
+  let x;
+  // Cancelling always uses the fixed rules, which require the order id.
+  if(llm.enabled()&&!/\bcancel\b/i.test(text)){
+   const token=String(req.headers.authorization).replace(/^Bearer\s+/i,'');
+   try{x={...await llm.run({base:`http://127.0.0.1:${req.socket.localPort}`,token,userId:u.id,text,onEvent:emit}),mode:'llm'};}
+   catch(err){console.error('LLM agent failed:',err.message);x={reply:'The assistant is unavailable right now. Please try again, or add dishes from the menu.',calls:[],cart:cart(u),mode:'llm-error'};}
+  } else {x={...agent(u,text),mode:'rules'};for(const c of x.calls||[])emit({type:'tool',tool:c.tool});}
+  persist();
+  if(!stream)return send(res,200,x);
+  emit({type:'done',data:x});return res.end();
+ }
+ const events=p.match(/^\/api\/orders\/([^/]+)\/events$/);
+ if(events&&req.method==='GET'){
+  const first=track(u,{order_id:events[1]});if(first.error)return send(res,first.status,first);
+  res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});let last='';
+  const push=()=>{tick();const o=track(u,{order_id:events[1]});if(o.status!==last){last=o.status;res.write(`data: ${JSON.stringify({status:o.status})}\n\n`);}if(['DELIVERED','CANCELLED'].includes(o.status)){clearInterval(timer);res.end();}};
+  const timer=setInterval(push,2000);res.on('close',()=>clearInterval(timer));push();return;
+ }
  if(p.startsWith('/api/orders/')){const id=p.split('/').pop(),r=req.method==='DELETE'?cancel(u,{order_id:id}):track(u,{order_id:id});return send(res,r.error?r.status:200,r);}
  return send(res,404,fail(404,'Not found'));
 }
-if(require.main===module)http.createServer((req,res)=>handle(req,res).catch(e=>send(res,500,{error:'internal error'}))).listen(PORT,()=>console.log(`Twiggy Genie listening on http://localhost:${PORT}`));
-module.exports={newUser,agent,runTool,allowed,cart,add,preview,place,isRestaurantOpen,restaurants,dishes,toolDefs};
+function createServer(){return http.createServer((req,res)=>handle(req,res).then(()=>{if(req.method!=='GET')persist();}).catch(e=>{console.error(e);if(res.headersSent)res.end();else send(res,500,{error:'internal error'});}));}
+if(require.main===module)createServer().listen(PORT,()=>console.log(`Twiggy Genie listening on http://localhost:${PORT} | chat: ${llm.enabled()?'LLM':'rules (set LLM_BASE_URL, LLM_API_KEY, LLM_MODEL)'}`));
+module.exports={createServer,setQuantity,newUser,agent,runTool,allowed,cart,add,preview,place,isRestaurantOpen,restaurants,dishes,toolDefs};
